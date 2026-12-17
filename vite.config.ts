@@ -1,0 +1,95 @@
+import { defineConfig, loadEnv, type Plugin } from 'vite';
+import react from '@vitejs/plugin-react';
+
+const DEFAULT_DEMETER_BASE_URL =
+  'https://cardano-preview.blockfrost-m1.dmtr.host/api/v0';
+
+/** Endpoints the proxy is allowed to forward. Everything else 404s. */
+const ALLOWED_PATHS = new Set([
+  'blocks/latest',
+  'epochs/latest',
+  'epochs/latest/parameters',
+]);
+
+/**
+ * Local-dev equivalent of the Netlify Function in netlify/functions/api.ts.
+ * Intercepts /api/* on the Vite dev server and proxies to Demeter with the
+ * DEMETER_API_KEY from .env attached server-side, so `npm run dev` works
+ * standalone and the key never reaches the browser.
+ */
+function demeterProxyPlugin(
+  apiKey: string | undefined,
+  baseUrl: string,
+): Plugin {
+  return {
+    name: 'demeter-api-proxy',
+    configureServer(server) {
+      server.middlewares.use('/api', (req, res, next) => {
+        const path = (req.url ?? '').replace(/^\//, '').split('?')[0];
+
+        if (!ALLOWED_PATHS.has(path)) {
+          res.statusCode = 404;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ error: `Unknown API endpoint: /api/${path}` }));
+          return;
+        }
+
+        if (!apiKey) {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(
+            JSON.stringify({
+              error:
+                'DEMETER_API_KEY is not set. Copy .env.example to .env and add your Demeter API key, then restart the dev server.',
+            }),
+          );
+          return;
+        }
+
+        fetch(`${baseUrl}/${path}`, {
+          headers: { project_id: apiKey, Accept: 'application/json' },
+        })
+          .then(async (upstream) => {
+            const body = await upstream.text();
+            res.statusCode = upstream.status;
+            res.setHeader(
+              'Content-Type',
+              upstream.headers.get('content-type') ?? 'application/json',
+            );
+            res.end(body);
+          })
+          .catch((err: unknown) => {
+            res.statusCode = 502;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(
+              JSON.stringify({
+                error: `Failed to reach Demeter API: ${
+                  err instanceof Error ? err.message : String(err)
+                }`,
+              }),
+            );
+          });
+
+        // Handled above; do not fall through to Vite's SPA fallback.
+        void next;
+      });
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  // Empty prefix: load all env vars (including DEMETER_API_KEY) for use in
+  // this config file only. They are NOT injected into the frontend bundle
+  // unless prefixed with VITE_.
+  const env = loadEnv(mode, process.cwd(), '');
+
+  // Accept both the spec name and Cori's existing Netlify env names.
+  const apiKey = env.DEMETER_API_KEY || env.DEMETER_BLOCKFROST_KEY_PREVIEW;
+  const baseUrl = (
+    env.DEMETER_BLOCKFROST_URL_PREVIEW || DEFAULT_DEMETER_BASE_URL
+  ).replace(/\/+$/, '');
+
+  return {
+    plugins: [react(), demeterProxyPlugin(apiKey, baseUrl)],
+  };
+});
