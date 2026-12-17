@@ -4,18 +4,51 @@ import react from '@vitejs/plugin-react';
 const DEFAULT_DEMETER_BASE_URL =
   'https://cardano-preview.blockfrost-m1.dmtr.host/api/v0';
 
-/** Endpoints the proxy is allowed to forward. Everything else 404s. */
+/** Exact endpoints the proxy is allowed to forward. Everything else 404s. */
 const ALLOWED_PATHS = new Set([
   'blocks/latest',
+  'blocks/latest/txs',
   'epochs/latest',
   'epochs/latest/parameters',
+  'network',
+  'health',
+  'genesis',
 ]);
+
+/** Parameterised read-only endpoints (block detail, epoch block list). */
+const ALLOWED_PATTERNS = [
+  /^blocks\/[0-9a-f]{64}$/,
+  /^epochs\/\d+\/blocks$/,
+];
+
+/** Query params forwarded upstream (pagination only, values sanitised). */
+const ALLOWED_QUERY = new Set(['count', 'page', 'order']);
+
+function isAllowed(path: string): boolean {
+  return (
+    ALLOWED_PATHS.has(path) || ALLOWED_PATTERNS.some((re) => re.test(path))
+  );
+}
+
+function sanitisedQuery(search: string): string {
+  const params = new URLSearchParams(search);
+  const out = new URLSearchParams();
+  for (const [key, value] of params.entries()) {
+    if (!ALLOWED_QUERY.has(key)) continue;
+    if (key === 'order' && value !== 'asc' && value !== 'desc') continue;
+    if (key !== 'order' && !/^\d{1,3}$/.test(value)) continue;
+    out.set(key, value);
+  }
+  const qs = out.toString();
+  return qs ? `?${qs}` : '';
+}
 
 /**
  * Local-dev equivalent of the Netlify Function in netlify/functions/api.ts.
  * Intercepts /api/* on the Vite dev server and proxies to Demeter with the
  * DEMETER_API_KEY from .env attached server-side, so `npm run dev` works
  * standalone and the key never reaches the browser.
+ * Keep the allowlist in sync with netlify/functions/api.ts.
  */
 function demeterProxyPlugin(
   apiKey: string | undefined,
@@ -25,9 +58,10 @@ function demeterProxyPlugin(
     name: 'demeter-api-proxy',
     configureServer(server) {
       server.middlewares.use('/api', (req, res, next) => {
-        const path = (req.url ?? '').replace(/^\//, '').split('?')[0];
+        const [rawPath, search = ''] = (req.url ?? '').split('?');
+        const path = rawPath.replace(/^\//, '');
 
-        if (!ALLOWED_PATHS.has(path)) {
+        if (!isAllowed(path)) {
           res.statusCode = 404;
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({ error: `Unknown API endpoint: /api/${path}` }));
@@ -46,7 +80,7 @@ function demeterProxyPlugin(
           return;
         }
 
-        fetch(`${baseUrl}/${path}`, {
+        fetch(`${baseUrl}/${path}${sanitisedQuery(search)}`, {
           headers: { project_id: apiKey, Accept: 'application/json' },
         })
           .then(async (upstream) => {
