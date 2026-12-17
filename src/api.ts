@@ -7,9 +7,12 @@ import axios, { AxiosError } from 'axios';
  * handled by the Vite middleware in vite.config.ts; on Netlify they are
  * rewritten to the function in netlify/functions/api.ts. Both attach the
  * DEMETER_API_KEY server-side, so no credential exists in this bundle.
+ *
+ * Every endpoint used here was verified against the live Demeter Preview
+ * API before being added to the proxy allowlists.
  */
 
-export interface LatestBlock {
+export interface Block {
   /** Block creation time, Unix seconds. */
   time: number;
   height: number;
@@ -22,6 +25,9 @@ export interface LatestBlock {
   tx_count: number;
   output: string | null;
   fees: string | null;
+  block_vrf: string | null;
+  op_cert: string | null;
+  op_cert_counter: string | null;
   previous_block: string | null;
   next_block: string | null;
   confirmations: number;
@@ -70,10 +76,45 @@ export interface EpochParameters {
   coins_per_utxo_size: string | null;
 }
 
+export interface NetworkInfo {
+  supply: {
+    max: string;
+    total: string;
+    circulating: string;
+    locked: string;
+    treasury: string;
+    reserves: string;
+  };
+  stake: {
+    live: string;
+    active: string;
+  };
+}
+
+export interface GenesisInfo {
+  active_slots_coefficient: number;
+  update_quorum: number;
+  max_lovelace_supply: string;
+  network_magic: number;
+  epoch_length: number;
+  system_start: number;
+  slots_per_kes_period: number;
+  slot_length: number;
+  max_kes_evolutions: number;
+  security_param: number;
+}
+
 export interface DashboardData {
-  block: LatestBlock;
+  block: Block;
   epoch: LatestEpoch;
   parameters: EpochParameters;
+  network: NetworkInfo;
+  healthy: boolean;
+  genesis: GenesisInfo;
+  /** Transaction hashes in the latest block (often empty on Preview). */
+  latestBlockTxs: string[];
+  /** Most recent block hashes in the current epoch, newest first. */
+  recentBlockHashes: string[];
 }
 
 const client = axios.create({
@@ -100,10 +141,44 @@ export function describeError(err: unknown): string {
 }
 
 export async function fetchDashboardData(): Promise<DashboardData> {
-  const [block, epoch, parameters] = await Promise.all([
-    client.get<LatestBlock>('/blocks/latest'),
-    client.get<LatestEpoch>('/epochs/latest'),
-    client.get<EpochParameters>('/epochs/latest/parameters'),
-  ]);
-  return { block: block.data, epoch: epoch.data, parameters: parameters.data };
+  const [block, epoch, parameters, network, health, genesis, txs] =
+    await Promise.all([
+      client.get<Block>('/blocks/latest'),
+      client.get<LatestEpoch>('/epochs/latest'),
+      client.get<EpochParameters>('/epochs/latest/parameters'),
+      client.get<NetworkInfo>('/network'),
+      client.get<{ is_healthy: boolean }>('/health'),
+      client.get<GenesisInfo>('/genesis'),
+      client.get<string[]>('/blocks/latest/txs'),
+    ]);
+
+  // Recent blocks depend on the current epoch number, so this one follows.
+  // If it fails the dashboard still renders with an empty list.
+  let recentBlockHashes: string[] = [];
+  try {
+    const recent = await client.get<string[]>(
+      `/epochs/${epoch.data.epoch}/blocks`,
+      { params: { count: 8, order: 'desc' } },
+    );
+    recentBlockHashes = recent.data;
+  } catch {
+    recentBlockHashes = [];
+  }
+
+  return {
+    block: block.data,
+    epoch: epoch.data,
+    parameters: parameters.data,
+    network: network.data,
+    healthy: health.data.is_healthy,
+    genesis: genesis.data,
+    latestBlockTxs: txs.data,
+    recentBlockHashes,
+  };
+}
+
+/** Fetch one block's full detail (used by the expandable recent-blocks list). */
+export async function fetchBlock(hash: string): Promise<Block> {
+  const res = await client.get<Block>(`/blocks/${hash}`);
+  return res.data;
 }
