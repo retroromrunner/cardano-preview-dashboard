@@ -5,21 +5,58 @@
  * rewrites /api/* to this function, which attaches the DEMETER_API_KEY
  * (set in Netlify environment variables) as the `project_id` header.
  * The key never reaches the browser.
+ *
+ * Keep the allowlist in sync with the Vite dev middleware in vite.config.ts.
  */
 
 const DEFAULT_DEMETER_BASE_URL =
   'https://cardano-preview.blockfrost-m1.dmtr.host/api/v0';
 
-/** Endpoints the proxy is allowed to forward. Everything else 404s. */
+/** Exact endpoints the proxy is allowed to forward. Everything else 404s. */
 const ALLOWED_PATHS = new Set([
   'blocks/latest',
+  'blocks/latest/txs',
   'epochs/latest',
   'epochs/latest/parameters',
+  'network',
+  'health',
+  'genesis',
 ]);
+
+/** Parameterised read-only endpoints (block detail, epoch block list). */
+const ALLOWED_PATTERNS = [
+  /^blocks\/[0-9a-f]{64}$/,
+  /^epochs\/\d+\/blocks$/,
+];
+
+/** Query params forwarded upstream (pagination only, values sanitised). */
+const ALLOWED_QUERY = new Set(['count', 'page', 'order']);
+
+function isAllowed(path: string): boolean {
+  return (
+    ALLOWED_PATHS.has(path) || ALLOWED_PATTERNS.some((re) => re.test(path))
+  );
+}
+
+function sanitisedQuery(
+  params: Record<string, string> | undefined,
+): string {
+  if (!params) return '';
+  const out = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (!ALLOWED_QUERY.has(key)) continue;
+    if (key === 'order' && value !== 'asc' && value !== 'desc') continue;
+    if (key !== 'order' && !/^\d{1,3}$/.test(value)) continue;
+    out.set(key, value);
+  }
+  const qs = out.toString();
+  return qs ? `?${qs}` : '';
+}
 
 interface FunctionEvent {
   path: string;
   httpMethod: string;
+  queryStringParameters?: Record<string, string>;
 }
 
 interface FunctionResponse {
@@ -48,7 +85,7 @@ export async function handler(event: FunctionEvent): Promise<FunctionResponse> {
   const idx = event.path.lastIndexOf(marker);
   const path = idx >= 0 ? event.path.slice(idx + marker.length) : '';
 
-  if (!ALLOWED_PATHS.has(path)) {
+  if (!isAllowed(path)) {
     return jsonResponse(404, { error: `Unknown API endpoint: /api/${path}` });
   }
 
@@ -66,9 +103,10 @@ export async function handler(event: FunctionEvent): Promise<FunctionResponse> {
   ).replace(/\/+$/, '');
 
   try {
-    const upstream = await fetch(`${baseUrl}/${path}`, {
-      headers: { project_id: apiKey, Accept: 'application/json' },
-    });
+    const upstream = await fetch(
+      `${baseUrl}/${path}${sanitisedQuery(event.queryStringParameters)}`,
+      { headers: { project_id: apiKey, Accept: 'application/json' } },
+    );
     const body = await upstream.text();
     return {
       statusCode: upstream.status,
