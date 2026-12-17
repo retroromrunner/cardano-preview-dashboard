@@ -214,6 +214,11 @@ export async function fetchDashboardData(): Promise<DashboardData> {
   };
 }
 
+/** Latest block only — the 3D constellation's heartbeat poll. */
+export const fetchLatestBlock = () => get<Block>('/blocks/latest');
+export const fetchLatestEpoch = () => get<LatestEpoch>('/epochs/latest');
+export const fetchNetwork = () => get<NetworkInfo>('/network');
+
 /** Fetch one block's full detail (used by the expandable recent-blocks list). */
 export async function fetchBlock(hash: string): Promise<Block> {
   const res = await client.get<Block>(`/blocks/${hash}`);
@@ -476,13 +481,24 @@ export const fetchEpochBlocks = (epoch: number) =>
  */
 export async function fetchAllPools(): Promise<PoolExtended[]> {
   const all: PoolExtended[] = [];
-  for (let page = 1; page <= 20; page++) {
-    const batch = await get<PoolExtended[]>('/pools/extended', {
-      count: 100,
-      page,
-    });
-    all.push(...batch);
-    if (batch.length < 100) break;
+  // Pages fetched in parallel batches — sequential paging of ~750 pools
+  // was the slowest load in the app.
+  for (let start = 1; start <= 20; start += 8) {
+    const pages = Array.from(
+      { length: Math.min(8, 21 - start) },
+      (_, i) => start + i,
+    );
+    const batches = await Promise.all(
+      pages.map((page) =>
+        get<PoolExtended[]>('/pools/extended', { count: 100, page }),
+      ),
+    );
+    let done = false;
+    for (const batch of batches) {
+      all.push(...batch);
+      if (batch.length < 100) done = true;
+    }
+    if (done) break;
   }
   return all.sort((a, b) => {
     const diff = BigInt(b.live_stake) - BigInt(a.live_stake);

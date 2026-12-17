@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { Suspense, lazy, useCallback, useState } from 'react';
 import { resolveHashRoute } from './api';
 import { navigate, useRoute } from './router';
 import Home from './views/Home';
@@ -12,6 +12,9 @@ import {
   StakeView,
   TxView,
 } from './views/Detail';
+
+// Lazy-loaded so three.js only downloads when the 3D view is opened.
+const Network3D = lazy(() => import('./views/Network3D'));
 
 /**
  * Universal search: detect what the user pasted and route to its detail
@@ -179,6 +182,16 @@ export default function App() {
           >
             Stake pools
           </a>
+          <a
+            className={
+              route.name === 'network'
+                ? 'nav-link nav-link-3d nav-active'
+                : 'nav-link nav-link-3d'
+            }
+            href="#/network"
+          >
+            ✦ 3D Network
+          </a>
         </nav>
       </header>
 
@@ -197,6 +210,17 @@ export default function App() {
         <PoolView poolId={route.param} />
       )}
       {route.name === 'pools' && <PoolsView />}
+      {route.name === 'network' && (
+        <Suspense
+          fallback={
+            <section className="card network3d-fallback" role="status">
+              <p>Loading the 3D constellation…</p>
+            </section>
+          }
+        >
+          <Network3D />
+        </Suspense>
+      )}
       {route.name === 'asset' && route.param && (
         <AssetView unit={route.param} />
       )}
@@ -211,6 +235,7 @@ export default function App() {
         'stake',
         'pool',
         'pools',
+        'network',
         'asset',
         'epoch',
       ].includes(route.name) && (

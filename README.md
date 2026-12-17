@@ -24,6 +24,13 @@ Features:
   minted), native asset (holders, on-chain metadata), and epoch.
 - **Stake pool leaderboard** — every Preview pool ranked by live stake,
   with ticker/name filter and saturation bars.
+- **Pool Constellation (`#/network`)** — an immersive Three.js 3D galaxy of
+  the top 240 pools by live stake. Orb size encodes live stake, colour
+  encodes saturation, the core ring arc shows epoch progress, and every new
+  block sends a shockwave through the galaxy, flares its slot-leader pool,
+  and streams one particle per transaction to it. Drag to orbit, scroll or
+  pinch to zoom, hover for pool stats, click a pool to open its detail
+  page. The 3D code (and three.js) is lazy-loaded only when the view opens.
 
 All data is real Preview network data from the Demeter API; every endpoint
 was verified live before being added to the proxy allowlists.
@@ -95,7 +102,16 @@ through Netlify (`netlify dev`) or use `npm run dev`.
 ├── .env.example                  # DEMETER_API_KEY template
 └── src/
     ├── main.tsx
-    ├── App.tsx                   # dashboard UI + refresh logic
+    ├── App.tsx                   # shell, search, hash routing
     ├── api.ts                    # Axios service layer + TS interfaces
+    ├── router.ts                 # tiny hash router
+    ├── format.ts                 # ADA / time / number formatting
+    ├── components.tsx            # shared cards, copy buttons, links
+    ├── views/
+    │   ├── Home.tsx              # dashboard
+    │   ├── Detail.tsx            # block/tx/address/stake/pool/asset/epoch
+    │   └── Network3D.tsx         # 3D constellation view + HUD (lazy)
+    ├── three/
+    │   └── constellation.ts      # Three.js scene: galaxy, pulses, picking
     └── index.css                 # dark theme styling
 ```

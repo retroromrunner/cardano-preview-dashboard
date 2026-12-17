@@ -332,6 +332,26 @@ export default function Home({
             />
           </section>
 
+          <a className="constellation-cta" href="#/network">
+            <span className="constellation-cta-orbs" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
+            <span className="constellation-cta-text">
+              <strong>Enter the Pool Constellation ✦</strong>
+              <span>
+                An immersive 3D galaxy of Preview stake pools — watch new
+                blocks pulse through the network in real time.
+              </span>
+            </span>
+            <span className="constellation-cta-arrow" aria-hidden="true">
+              →
+            </span>
+          </a>
+
           <section className="card epoch-card" aria-label="Epoch progress">
             <div className="card-header">
               <h2>
