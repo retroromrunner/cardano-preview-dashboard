@@ -1,4 +1,4 @@
-# Cardano Preview Network Dashboard
+# Cardano Preview Explorer
 
 A live dashboard for the Cardano **Preview** test network, built with React,
 Vite, TypeScript, and Axios. Data comes from the Demeter Cardano Preview API
@@ -8,10 +8,25 @@ Vite, TypeScript, and Axios. Data comes from the Demeter Cardano Preview API
 https://cardano-preview.blockfrost-m1.dmtr.host/api/v0
 ```
 
-Endpoints used: `GET /blocks/latest`, `GET /epochs/latest`,
-`GET /epochs/latest/parameters`. The dashboard auto-refreshes every
-30 seconds, supports manual refresh, prevents overlapping requests, and
-keeps showing the last good data if a refresh fails.
+Features:
+
+- **Dashboard** — epoch progress, block cadence chart, recent blocks and
+  transactions, supply/stake breakdown, protocol parameters, genesis info.
+  Auto-refreshes every 30 seconds, supports manual refresh, prevents
+  overlapping requests, and keeps showing the last good data if a refresh
+  fails.
+- **Universal search** — paste a block height, block or transaction hash,
+  `addr_test1…` address, `stake_test1…` account, `pool1…` pool id, or
+  native-asset unit and jump straight to its detail view.
+- **Detail views** (hash-routed, shareable links) — block, transaction
+  (inputs/outputs/metadata), address (balance, UTxOs, history), stake
+  account (rewards, delegation), stake pool (history, delegators, blocks
+  minted), native asset (holders, on-chain metadata), and epoch.
+- **Stake pool leaderboard** — every Preview pool ranked by live stake,
+  with ticker/name filter and saturation bars.
+
+All data is real Preview network data from the Demeter API; every endpoint
+was verified live before being added to the proxy allowlists.
 
 ## How the API key stays secret
 
@@ -25,7 +40,8 @@ URLs, and a server-side proxy attaches `DEMETER_API_KEY` as the
   `netlify/functions/api.ts`, which reads the key from Netlify environment
   variables.
 
-Both proxies only forward the three allowlisted endpoints above.
+Both proxies only forward an allowlist of read-only endpoints with strict
+path patterns (hashes, bech32 ids, asset units); everything else 404s.
 
 ## Local development
 

@@ -21,12 +21,30 @@ const ALLOWED_PATHS = new Set([
   'network',
   'health',
   'genesis',
+  'pools',
+  'pools/extended',
 ]);
 
-/** Parameterised read-only endpoints (block detail, epoch block list). */
+/** Parameterised read-only endpoints (detail views). Strict shapes only:
+ *  hashes are 64-hex, bech32 ids use the testnet prefixes, asset units are
+ *  policy-id + asset-name hex. Everything else 404s. */
 const ALLOWED_PATTERNS = [
   /^blocks\/[0-9a-f]{64}$/,
-  /^epochs\/\d+\/blocks$/,
+  /^blocks\/[0-9a-f]{64}\/txs$/,
+  /^blocks\/\d{1,10}$/,
+  /^epochs\/\d{1,6}$/,
+  /^epochs\/\d{1,6}\/blocks$/,
+  /^epochs\/\d{1,6}\/parameters$/,
+  /^txs\/[0-9a-f]{64}$/,
+  /^txs\/[0-9a-f]{64}\/(utxos|metadata)$/,
+  /^addresses\/addr_test1[0-9a-z]{20,140}$/,
+  /^addresses\/addr_test1[0-9a-z]{20,140}\/(utxos|transactions)$/,
+  /^accounts\/stake_test1[0-9a-z]{20,90}$/,
+  /^accounts\/stake_test1[0-9a-z]{20,90}\/(rewards|addresses|delegations)$/,
+  /^pools\/pool1[0-9a-z]{20,90}$/,
+  /^pools\/pool1[0-9a-z]{20,90}\/(metadata|blocks|history|delegators)$/,
+  /^assets\/[0-9a-f]{56,140}$/,
+  /^assets\/[0-9a-f]{56,140}\/addresses$/,
 ];
 
 /** Query params forwarded upstream (pagination only, values sanitised). */
