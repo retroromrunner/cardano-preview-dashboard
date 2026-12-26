@@ -8,6 +8,7 @@ Vite, TypeScript, and Axios. Data comes from the Demeter Cardano Preview API
 https://cardano-preview.blockfrost-m1.dmtr.host/api/v0
 ```
 
+![Screenshot Cardano dashboard pools](docs/screenshots/pool-constellation-block-pulse.png)
 Features:
 
 - **Dashboard** — epoch progress, block cadence chart, recent blocks and
